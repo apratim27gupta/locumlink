@@ -1,16 +1,31 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { AnalyticsDateRange } from './adminAnalyticsSummary';
 
-export type AdminJobInvoiceSummary = {
-  /** Number of match-fee invoices on the job. */
-  count: number;
-  /** Most recent invoice's status. */
+/** One match-fee invoice on a job (a job can have several). */
+export type AdminJobInvoice = {
+  id: string;
+  /** PRIMARY (one per placed application) or TIER_TOP_UP (half→full delta). */
+  kind: string;
   status: string;
-  /** Most recent invoice's total including HST, in cents. */
+  /** Total including HST, in cents. */
   amountCents: number;
   currency: string;
-  /** Most recent invoice's paidAt (ISO), null when unpaid. */
+  /** ISO paidAt, null when unpaid. */
   paidAt: string | null;
+  createdAt: string;
+};
+
+/** Roll-up of a job's invoices for the admin jobs table. */
+export type AdminJobInvoiceSummary = {
+  /** Total number of invoices on the job. */
+  count: number;
+  /** How many are PAID. */
+  paidCount: number;
+  /** Sum of all PAID invoice totals (incl HST), in cents. */
+  totalPaidCents: number;
+  currency: string;
+  /** Every invoice, newest first. */
+  items: AdminJobInvoice[];
 };
 
 export type AdminJobListItem = {

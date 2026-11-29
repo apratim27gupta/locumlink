@@ -1,16 +1,31 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { AnalyticsDateRange } from './admin-analytics.js';
 
-export type AdminJobInvoiceSummary = {
-  /** Number of match-fee invoices on the job. */
-  count: number;
-  /** Most recent invoice's status. */
+/** One match-fee invoice on a job (a job can have several). */
+export type AdminJobInvoice = {
+  id: string;
+  /** PRIMARY (one per placed application) or TIER_TOP_UP (half→full delta). */
+  kind: string;
   status: string;
-  /** Most recent invoice's total including HST, in cents. */
+  /** Total including HST, in cents. */
   amountCents: number;
   currency: string;
-  /** Most recent invoice's paidAt (ISO), null when unpaid. */
+  /** ISO paidAt, null when unpaid. */
   paidAt: string | null;
+  createdAt: string;
+};
+
+/** Roll-up of a job's invoices for the admin jobs table. */
+export type AdminJobInvoiceSummary = {
+  /** Total number of invoices on the job. */
+  count: number;
+  /** How many are PAID. */
+  paidCount: number;
+  /** Sum of all PAID invoice totals (incl HST), in cents. */
+  totalPaidCents: number;
+  currency: string;
+  /** Every invoice, newest first. */
+  items: AdminJobInvoice[];
 };
 
 export type AdminJobListItem = {
@@ -187,11 +202,14 @@ export async function listAdminJobs(
         matchFeeInvoices: {
           orderBy: { createdAt: 'desc' },
           select: {
+            id: true,
+            kind: true,
             status: true,
             amountCents: true,
             taxCents: true,
             currency: true,
             paidAt: true,
+            createdAt: true,
           },
         },
       },
@@ -199,16 +217,23 @@ export async function listAdminJobs(
   ]);
 
   const items: AdminJobListItem[] = rows.map((row) => {
-    const latestInvoice = row.matchFeeInvoices[0] ?? null;
-    const invoice: AdminJobInvoiceSummary | null = latestInvoice
+    const invoiceItems: AdminJobInvoice[] = row.matchFeeInvoices.map((inv) => ({
+      id: inv.id,
+      kind: inv.kind,
+      status: inv.status,
+      amountCents: inv.amountCents + inv.taxCents,
+      currency: inv.currency,
+      paidAt: inv.paidAt ? inv.paidAt.toISOString() : null,
+      createdAt: inv.createdAt.toISOString(),
+    }));
+    const paidItems = invoiceItems.filter((i) => i.status === 'PAID');
+    const invoice: AdminJobInvoiceSummary | null = invoiceItems.length
       ? {
-          count: row.matchFeeInvoices.length,
-          status: latestInvoice.status,
-          amountCents: latestInvoice.amountCents + latestInvoice.taxCents,
-          currency: latestInvoice.currency,
-          paidAt: latestInvoice.paidAt
-            ? latestInvoice.paidAt.toISOString()
-            : null,
+          count: invoiceItems.length,
+          paidCount: paidItems.length,
+          totalPaidCents: paidItems.reduce((sum, i) => sum + i.amountCents, 0),
+          currency: invoiceItems[0].currency,
+          items: invoiceItems,
         }
       : null;
     const selectedCount = row.applications.filter(

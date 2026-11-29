@@ -91,17 +91,40 @@ function fmtDate(iso: string | null | undefined): string {
   }
 }
 
+function fmtCents(cents: number): string {
+  return `CA$${(cents / 100).toFixed(2)}`;
+}
+
+function invoiceKindLabel(kind: string): string {
+  if (kind === 'TIER_TOP_UP') return 'Top-up';
+  if (kind === 'PRIMARY') return 'Primary';
+  return kind;
+}
+
 function invoiceCell(invoice: AdminJobInvoiceSummary | null | undefined) {
-  if (!invoice) return <span className="text-muted">—</span>;
-  const amount = `CA$${(invoice.amountCents / 100).toFixed(2)}`;
+  if (!invoice || invoice.items.length === 0) {
+    return <span className="text-muted">No invoice</span>;
+  }
   return (
-    <div>
-      <span className="status-badge">{invoice.status}</span>
-      <div className="text-sm text-muted">
-        {amount}
-        {invoice.paidAt ? ` · paid ${fmtDate(invoice.paidAt)}` : ''}
-        {invoice.count > 1 ? ` · +${invoice.count - 1} more` : ''}
-      </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {invoice.count > 1 ? (
+        <div className="text-sm text-muted">
+          {invoice.count} invoices · {invoice.paidCount} paid
+          {invoice.totalPaidCents > 0
+            ? ` · ${fmtCents(invoice.totalPaidCents)} collected`
+            : ''}
+        </div>
+      ) : null}
+      {invoice.items.map((inv) => (
+        <div key={inv.id} style={{ lineHeight: 1.3 }}>
+          <span className="status-badge">{inv.status}</span>{' '}
+          <span className="text-sm">{fmtCents(inv.amountCents)}</span>
+          <div className="text-sm text-muted">
+            {invoiceKindLabel(inv.kind)}
+            {inv.paidAt ? ` · paid ${fmtDate(inv.paidAt)}` : ''}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
