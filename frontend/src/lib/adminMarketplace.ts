@@ -199,11 +199,43 @@ export async function listAdminJobs(
             locumAcceptedAt: true,
           },
         },
+        matchFeeInvoices: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            kind: true,
+            status: true,
+            amountCents: true,
+            taxCents: true,
+            currency: true,
+            paidAt: true,
+            createdAt: true,
+          },
+        },
       },
     }),
   ]);
 
   const items: AdminJobListItem[] = rows.map((row) => {
+    const invoiceItems: AdminJobInvoice[] = row.matchFeeInvoices.map((inv) => ({
+      id: inv.id,
+      kind: inv.kind,
+      status: inv.status,
+      amountCents: inv.amountCents + inv.taxCents,
+      currency: inv.currency,
+      paidAt: inv.paidAt ? inv.paidAt.toISOString() : null,
+      createdAt: inv.createdAt.toISOString(),
+    }));
+    const paidItems = invoiceItems.filter((i) => i.status === 'PAID');
+    const invoice: AdminJobInvoiceSummary | null = invoiceItems.length
+      ? {
+          count: invoiceItems.length,
+          paidCount: paidItems.length,
+          totalPaidCents: paidItems.reduce((sum, i) => sum + i.amountCents, 0),
+          currency: invoiceItems[0].currency,
+          items: invoiceItems,
+        }
+      : null;
     const selectedCount = row.applications.filter(
       (a) => a.status === 'SHORTLISTED' || a.status === 'CONFIRMED',
     ).length;
@@ -216,6 +248,7 @@ export async function listAdminJobs(
       status: row.status,
       location: row.location,
       isRural: row.isRural,
+      invoice,
       startDate: row.startDate ? row.startDate.toISOString().slice(0, 10) : null,
       endDate: row.endDate ? row.endDate.toISOString().slice(0, 10) : null,
       startTime: row.startTime,
