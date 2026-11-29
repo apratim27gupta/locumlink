@@ -354,6 +354,7 @@ export async function adminListMatchFees(params?: {
   limit?: number;
   status?: string;
   escalatedOnly?: boolean;
+  jobPostingId?: string;
 }): Promise<{
   items: AdminMatchFeeInvoice[];
   statusGuide: AdminMatchFeeStatusGuide[];
@@ -365,6 +366,7 @@ export async function adminListMatchFees(params?: {
   if (params?.limit != null) qs.set('limit', String(params.limit));
   if (params?.status) qs.set('status', params.status);
   if (params?.escalatedOnly) qs.set('escalatedOnly', 'true');
+  if (params?.jobPostingId) qs.set('jobPostingId', params.jobPostingId);
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
   return adminFetchJson(`/api/admin/match-fees${suffix}`);
 }

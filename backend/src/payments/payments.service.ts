@@ -2126,9 +2126,11 @@ export class PaymentsService {
     limit?: number;
     status?: string;
     escalatedOnly?: boolean;
+    jobPostingId?: string;
   }) {
     const limit = Math.min(Math.max(query.limit ?? 25, 1), 100);
     const where: Prisma.MatchFeeInvoiceWhereInput = {
+      ...(query.jobPostingId ? { jobPostingId: query.jobPostingId } : {}),
       ...(query.status &&
       [
         'PENDING',

@@ -408,12 +408,14 @@ export class AdminController {
     @Query('limit') limit?: string,
     @Query('status') status?: string,
     @Query('escalatedOnly') escalatedOnly?: string,
+    @Query('jobPostingId') jobPostingId?: string,
   ) {
     return this.payments.listAdminInvoices({
       cursor,
       limit: limit ? Number(limit) : undefined,
       status,
       escalatedOnly: escalatedOnly === 'true',
+      jobPostingId,
     });
   }
 

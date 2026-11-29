@@ -96,12 +96,15 @@ function fmtCents(cents: number): string {
 }
 
 function invoiceKindLabel(kind: string): string {
-  if (kind === 'TIER_TOP_UP') return 'Top-up';
-  if (kind === 'PRIMARY') return 'Primary';
+  if (kind === 'TIER_TOP_UP') return 'Top-up fee';
+  if (kind === 'PRIMARY') return 'Match fee';
   return kind;
 }
 
-function invoiceCell(invoice: AdminJobInvoiceSummary | null | undefined) {
+function invoiceCell(
+  invoice: AdminJobInvoiceSummary | null | undefined,
+  jobId: string,
+) {
   if (!invoice || invoice.items.length === 0) {
     return <span className="text-muted">No invoice</span>;
   }
@@ -116,14 +119,20 @@ function invoiceCell(invoice: AdminJobInvoiceSummary | null | undefined) {
         </div>
       ) : null}
       {invoice.items.map((inv) => (
-        <div key={inv.id} style={{ lineHeight: 1.3 }}>
+        <Link
+          key={inv.id}
+          href={`/admin/payments?job=${jobId}&invoice=${inv.id}`}
+          onClick={(e) => e.stopPropagation()}
+          style={{ lineHeight: 1.3, textDecoration: 'none', color: 'inherit' }}
+          title="Open in Match fees"
+        >
           <span className="status-badge">{inv.status}</span>{' '}
           <span className="text-sm">{fmtCents(inv.amountCents)}</span>
           <div className="text-sm text-muted">
             {invoiceKindLabel(inv.kind)}
             {inv.paidAt ? ` · paid ${fmtDate(inv.paidAt)}` : ''}
           </div>
-        </div>
+        </Link>
       ))}
     </div>
   );
@@ -669,7 +678,12 @@ export default function AdminAnalyticsPage() {
                       <td>{job.applicationCount}</td>
                       <td>{job.selectedCount}</td>
                       <td>{job.acceptedCount}</td>
-                      <td className="text-sm">{invoiceCell(job.invoice)}</td>
+                      <td
+                        className="text-sm"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {invoiceCell(job.invoice, job.id)}
+                      </td>
                       <td className="text-sm">{fmtDate(job.createdAt)}</td>
                     </tr>,
                   ];
