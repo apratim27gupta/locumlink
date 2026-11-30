@@ -2129,6 +2129,251 @@ export class AdminService {
       }),
     }));
   }
+
+  /**
+   * Completed placements with both review sides (host -> locum feedback and
+   * locum -> clinic review), plus per-clinic and per-locum rating averages, so
+   * admins see trends and a needs-review queue rather than raw dumps.
+   */
+  async listPlacementReviews(params: { filter?: string; q?: string }) {
+    const HOST_SCORE: Record<string, number> = {
+      MET: 3,
+      SOME: 2,
+      SIGNIFICANT: 1,
+    };
+    const CLINIC_SCORE: Record<string, number> = {
+      EXCELLENT: 4,
+      GOOD: 3,
+      FAIR: 2,
+      POOR: 1,
+    };
+
+    const [feedbacks, reviews] = await Promise.all([
+      this.prisma.placementFeedback.findMany({
+        orderBy: { requestedAt: 'desc' },
+        take: 1000,
+        include: {
+          jobPosting: {
+            select: {
+              title: true,
+              startDate: true,
+              endDate: true,
+              hostProfileId: true,
+              hostProfile: { select: { practiceName: true } },
+            },
+          },
+          locumProfile: { select: { id: true, firstName: true, lastName: true } },
+        },
+      }),
+      this.prisma.clinicReview.findMany({
+        orderBy: { requestedAt: 'desc' },
+        take: 1000,
+        include: {
+          jobPosting: {
+            select: { title: true, startDate: true, endDate: true },
+          },
+          hostProfile: { select: { practiceName: true } },
+          application: {
+            select: {
+              locumProfile: {
+                select: { id: true, firstName: true, lastName: true },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const coverage = (start: Date | null, end: Date | null): string => {
+      const s = start ? start.toISOString().slice(0, 10) : '';
+      const e = end ? end.toISOString().slice(0, 10) : '';
+      if (s && e && s !== e) return `${s} to ${e}`;
+      return s || e || 'Coverage dates';
+    };
+    const locumName = (p?: { firstName: string | null; lastName: string | null } | null) =>
+      [p?.firstName, p?.lastName].filter(Boolean).join(' ').trim() || 'Locum physician';
+
+    type Row = {
+      applicationId: string;
+      jobTitle: string;
+      coverageLabel: string;
+      clinic: { hostProfileId: string; name: string };
+      locum: { profileId: string; name: string };
+      hostFeedback: {
+        status: string;
+        needsReview: boolean;
+        submittedAt: string | null;
+        answers: Record<string, unknown> | null;
+      } | null;
+      clinicReview: {
+        status: string;
+        needsReview: boolean;
+        submittedAt: string | null;
+        answers: Record<string, unknown> | null;
+      } | null;
+    };
+
+    const byApp = new Map<string, Row>();
+    const ensure = (
+      applicationId: string,
+      base: {
+        jobTitle: string;
+        coverageLabel: string;
+        hostProfileId: string;
+        clinicName: string;
+        locumProfileId: string;
+        locumName: string;
+      },
+    ): Row => {
+      let row = byApp.get(applicationId);
+      if (!row) {
+        row = {
+          applicationId,
+          jobTitle: base.jobTitle,
+          coverageLabel: base.coverageLabel,
+          clinic: { hostProfileId: base.hostProfileId, name: base.clinicName },
+          locum: { profileId: base.locumProfileId, name: base.locumName },
+          hostFeedback: null,
+          clinicReview: null,
+        };
+        byApp.set(applicationId, row);
+      }
+      return row;
+    };
+
+    // Per-clinic / per-locum averages across submitted rows.
+    const clinicAgg = new Map<string, { sum: number; n: number; reviews: number }>();
+    const locumAgg = new Map<string, { sum: number; n: number; reviews: number }>();
+    const addScore = (
+      agg: Map<string, { sum: number; n: number; reviews: number }>,
+      key: string,
+      scores: (number | undefined)[],
+    ) => {
+      const valid = scores.filter((s): s is number => typeof s === 'number');
+      const cur = agg.get(key) ?? { sum: 0, n: 0, reviews: 0 };
+      cur.sum += valid.reduce((a, b) => a + b, 0);
+      cur.n += valid.length;
+      cur.reviews += 1;
+      agg.set(key, cur);
+    };
+
+    for (const f of feedbacks) {
+      const row = ensure(f.applicationId, {
+        jobTitle: f.jobPosting.title,
+        coverageLabel: coverage(f.jobPosting.startDate, f.jobPosting.endDate),
+        hostProfileId: f.jobPosting.hostProfileId,
+        clinicName: f.jobPosting.hostProfile?.practiceName?.trim() || 'Clinic',
+        locumProfileId: f.locumProfile.id,
+        locumName: locumName(f.locumProfile),
+      });
+      row.hostFeedback = {
+        status: f.status,
+        needsReview: f.needsReview,
+        submittedAt: f.submittedAt?.toISOString() ?? null,
+        answers:
+          f.status === 'SUBMITTED'
+            ? {
+                professionalism: f.professionalism,
+                communication: f.communication,
+                reliability: f.reliability,
+                documentation: f.documentation,
+                bookAgain: f.bookAgain,
+                basedOn: f.basedOn,
+                comments: f.comments,
+              }
+            : null,
+      };
+      if (f.status === 'SUBMITTED') {
+        addScore(locumAgg, f.locumProfile.id, [
+          HOST_SCORE[f.professionalism ?? ''],
+          HOST_SCORE[f.communication ?? ''],
+          HOST_SCORE[f.reliability ?? ''],
+          HOST_SCORE[f.documentation ?? ''],
+        ]);
+      }
+    }
+
+    for (const r of reviews) {
+      const row = ensure(r.applicationId, {
+        jobTitle: r.jobPosting.title,
+        coverageLabel: coverage(r.jobPosting.startDate, r.jobPosting.endDate),
+        hostProfileId: r.hostProfileId,
+        clinicName: r.hostProfile?.practiceName?.trim() || 'Clinic',
+        locumProfileId: r.application.locumProfile?.id ?? '',
+        locumName: locumName(r.application.locumProfile),
+      });
+      row.clinicReview = {
+        status: r.status,
+        needsReview: r.needsReview,
+        submittedAt: r.submittedAt?.toISOString() ?? null,
+        answers:
+          r.status === 'SUBMITTED'
+            ? {
+                organization: r.organization,
+                facilities: r.facilities,
+                staffSupport: r.staffSupport,
+                postingAccuracy: r.postingAccuracy,
+                workAgain: r.workAgain,
+                comments: r.comments,
+              }
+            : null,
+      };
+      if (r.status === 'SUBMITTED') {
+        addScore(clinicAgg, r.hostProfileId, [
+          CLINIC_SCORE[r.organization ?? ''],
+          CLINIC_SCORE[r.facilities ?? ''],
+          CLINIC_SCORE[r.staffSupport ?? ''],
+          CLINIC_SCORE[r.postingAccuracy ?? ''],
+        ]);
+      }
+    }
+
+    let items = [...byApp.values()];
+
+    const q = params.q?.trim().toLowerCase();
+    if (q) {
+      items = items.filter(
+        (i) =>
+          i.jobTitle.toLowerCase().includes(q) ||
+          i.clinic.name.toLowerCase().includes(q) ||
+          i.locum.name.toLowerCase().includes(q),
+      );
+    }
+
+    const needsReview = (i: Row) =>
+      Boolean(i.hostFeedback?.needsReview) || Boolean(i.clinicReview?.needsReview);
+    const isPending = (i: Row) =>
+      i.hostFeedback?.status !== 'SUBMITTED' || i.clinicReview?.status !== 'SUBMITTED';
+
+    const filter = params.filter ?? 'all';
+    if (filter === 'needs_review') items = items.filter(needsReview);
+    else if (filter === 'pending') items = items.filter(isPending);
+    else if (filter === 'complete') items = items.filter((i) => !isPending(i));
+
+    const summary = {
+      placements: byApp.size,
+      hostSubmitted: feedbacks.filter((f) => f.status === 'SUBMITTED').length,
+      hostPending: feedbacks.filter((f) => f.status !== 'SUBMITTED').length,
+      clinicSubmitted: reviews.filter((r) => r.status === 'SUBMITTED').length,
+      clinicPending: reviews.filter((r) => r.status !== 'SUBMITTED').length,
+      needsReview: [...byApp.values()].filter(needsReview).length,
+    };
+
+    const toAvg = (agg: Map<string, { sum: number; n: number; reviews: number }>) => {
+      const out: Record<string, { avg: number | null; reviews: number }> = {};
+      for (const [key, v] of agg) {
+        out[key] = { avg: v.n > 0 ? Math.round((v.sum / v.n) * 10) / 10 : null, reviews: v.reviews };
+      }
+      return out;
+    };
+
+    return {
+      summary,
+      items,
+      clinicAverages: toAvg(clinicAgg),
+      locumAverages: toAvg(locumAgg),
+    };
+  }
 }
 
 function pickUserAudit(u: { status: UserStatus; role: Role }) {

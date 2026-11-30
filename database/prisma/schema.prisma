@@ -108,6 +108,21 @@ enum PlacementFeedbackStatus {
   SUBMITTED
 }
 
+/** Locum's rating of a clinic across review dimensions. */
+enum ClinicReviewRating {
+  EXCELLENT
+  GOOD
+  FAIR
+  POOR
+  NA
+}
+
+enum ClinicReviewWorkAgain {
+  YES
+  MAYBE
+  NO
+}
+
 enum DocumentType {
   CPSNS_LICENSE
   CMPA_CERTIFICATE
@@ -310,6 +325,7 @@ model User {
   reportsReceived    UserReport[]       @relation("ReportsReceived")
   feedbackEntries    Feedback[]
   placementFeedbackAsHost PlacementFeedback[] @relation("PlacementFeedbackHost")
+  clinicReviewsAsLocum    ClinicReview[]      @relation("ClinicReviewLocum")
 
   @@unique([email, role])
   @@map("users")
@@ -424,6 +440,7 @@ model HostProfile {
   postings                JobPosting[]
   matchFeeInvoices        MatchFeeInvoice[]
   supportTickets          SupportTicket[]
+  clinicReviews           ClinicReview[]
 
   @@map("host_profiles")
 }
@@ -490,6 +507,7 @@ model JobPosting {
   matchFeeInvoices      MatchFeeInvoice[]
   supportTickets        SupportTicket[]
   placementFeedback     PlacementFeedback[]
+  clinicReview          ClinicReview[]
 
   @@index([status, id], map: "job_postings_status_id_idx")
   @@map("job_postings")
@@ -566,6 +584,7 @@ model Application {
   matchFeeInvoicesAsReplacement MatchFeeInvoice[] @relation("MatchFeeInvoiceReplacement")
   shiftClaims     ApplicationShiftClaim[]
   placementFeedback PlacementFeedback?
+  clinicReview    ClinicReview?
 
   // Active uniqueness (status <> WITHDRAWN) is enforced by a partial unique index
   // in SQL — see migration applications_active_unique. Withdrawn rows can coexist
@@ -900,6 +919,45 @@ model PlacementFeedback {
   @@index([jobPostingId])
   @@index([needsReview, submittedAt])
   @@map("placement_feedback")
+}
+
+/** Confidential locum review of the host clinic for one completed placement match. */
+model ClinicReview {
+  id              String   @id @default(cuid())
+  applicationId   String   @unique @map("application_id")
+  jobPostingId    String   @map("job_posting_id")
+  /** Locum who wrote the review (the author). */
+  locumUserId     String   @map("locum_user_id")
+  /** Clinic being reviewed (the subject). */
+  hostProfileId   String   @map("host_profile_id")
+  /** Opaque email-link token so locums can open/submit without signing in. */
+  accessToken     String   @unique @map("access_token")
+
+  status          PlacementFeedbackStatus @default(PENDING)
+
+  organization    ClinicReviewRating?
+  facilities      ClinicReviewRating?
+  staffSupport    ClinicReviewRating?    @map("staff_support")
+  postingAccuracy ClinicReviewRating?    @map("posting_accuracy")
+  workAgain       ClinicReviewWorkAgain? @map("work_again")
+  comments        String?  @db.Text
+
+  needsReview     Boolean  @default(false) @map("needs_review")
+  requestedAt     DateTime @default(now()) @map("requested_at")
+  submittedAt     DateTime? @map("submitted_at")
+  reminderSentAt  DateTime? @map("reminder_sent_at")
+
+  application  Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  jobPosting   JobPosting  @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+  locumUser    User        @relation("ClinicReviewLocum", fields: [locumUserId], references: [id], onDelete: Cascade)
+  hostProfile  HostProfile @relation(fields: [hostProfileId], references: [id], onDelete: Cascade)
+
+  @@index([status, requestedAt])
+  @@index([locumUserId, status])
+  @@index([hostProfileId, status])
+  @@index([jobPostingId])
+  @@index([needsReview, submittedAt])
+  @@map("clinic_review")
 }
 
 model ErrorLog {

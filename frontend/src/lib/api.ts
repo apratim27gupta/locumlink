@@ -851,6 +851,70 @@ export const locumApi = {
         }
         return res.json() as Promise<MatchFeePolicyResponse>;
     },
+    getClinicReview: async (
+        applicationId: string,
+        accessToken?: string,
+    ): Promise<ClinicReviewPayload> => {
+        const token = accessToken?.trim();
+        const url = token
+            ? `${NEST_BASE}/api/public/clinic-review/${encodeURIComponent(applicationId)}?token=${encodeURIComponent(token)}`
+            : `${NEST_BASE}/api/locum/clinic-review/${encodeURIComponent(applicationId)}`;
+        const res = await trackedFetch(url, {
+            cache: 'no-store',
+            headers: nestHeaders(false),
+        });
+        if (!res.ok) {
+            const text = await res.text();
+            throw nestHttpError(text, res.status, 'Loading clinic review', {
+                skipAuthRedirect: Boolean(token),
+            });
+        }
+        return res.json() as Promise<ClinicReviewPayload>;
+    },
+    submitClinicReview: async (
+        applicationId: string,
+        body: ClinicReviewSubmitBody,
+        accessToken?: string,
+    ): Promise<ClinicReviewPayload> => {
+        const token = accessToken?.trim();
+        const url = token
+            ? `${NEST_BASE}/api/public/clinic-review/${encodeURIComponent(applicationId)}?token=${encodeURIComponent(token)}`
+            : `${NEST_BASE}/api/locum/clinic-review/${encodeURIComponent(applicationId)}`;
+        const res = await trackedFetch(url, {
+            method: 'POST',
+            headers: nestHeaders(true),
+            body: JSON.stringify(body),
+        });
+        if (!res.ok) {
+            const text = await res.text();
+            throw nestHttpError(text, res.status, 'Submitting clinic review', {
+                skipAuthRedirect: Boolean(token),
+            });
+        }
+        return res.json() as Promise<ClinicReviewPayload>;
+    },
+};
+
+export type ClinicReviewRating = 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR' | 'NA';
+export type ClinicReviewWorkAgain = 'YES' | 'MAYBE' | 'NO';
+
+export type ClinicReviewSubmitBody = {
+    organization: ClinicReviewRating;
+    facilities: ClinicReviewRating;
+    staffSupport: ClinicReviewRating;
+    postingAccuracy: ClinicReviewRating;
+    workAgain: ClinicReviewWorkAgain;
+    comments?: string;
+};
+
+export type ClinicReviewPayload = {
+    applicationId: string;
+    status: 'PENDING' | 'SUBMITTED';
+    submittedAt: string | null;
+    clinicName: string;
+    jobTitle: string;
+    coverageLabel: string;
+    answers: ClinicReviewSubmitBody | null;
 };
 export type PostingStatus = 'DRAFT' | 'ACTIVE' | 'SCHEDULED' | 'ONGOING' | 'COMPLETED' | 'EXPIRED';
 export type Job = {

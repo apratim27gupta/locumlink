@@ -166,6 +166,14 @@ export const NOTIFICATION_EVENT_DEFAULTS: Record<
     href: '/locum/dashboard',
     actionLabel: 'View Placement',
   },
+  L_017_CLINIC_REVIEW_REQUEST: {
+    href: '/locum/dashboard',
+    actionLabel: 'Share your review',
+  },
+  L_018_CLINIC_REVIEW_REMINDER: {
+    href: '/locum/dashboard',
+    actionLabel: 'Share your review',
+  },
   U_001_ADMIN_MESSAGE: {
     href: '/locum/dashboard',
     actionLabel: 'Open dashboard',
@@ -213,6 +221,8 @@ export const NOTIFICATION_EVENT_TITLES: Record<string, string> = {
   L_015_MATCH_FEE_INFO: 'Placement confirmed',
   L_015_APPLICATION_SUBMITTED: 'Application Submitted',
   L_016_PLACEMENT_PAYMENT_CONFIRMED: 'Placement payment confirmed',
+  L_017_CLINIC_REVIEW_REQUEST: 'How was your placement at the clinic?',
+  L_018_CLINIC_REVIEW_REMINDER: 'Reminder: review the clinic',
   U_001_ADMIN_MESSAGE: 'Message from Locum Link',
 };
 

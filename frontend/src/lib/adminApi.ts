@@ -193,6 +193,48 @@ export async function adminListDemoRequests(): Promise<{
   return adminFetchJson('/api/admin/demo-requests');
 }
 
+export type AdminReviewSide = {
+  status: 'PENDING' | 'SUBMITTED';
+  needsReview: boolean;
+  submittedAt: string | null;
+  answers: Record<string, string | null> | null;
+};
+
+export type AdminPlacementReviewRow = {
+  applicationId: string;
+  jobTitle: string;
+  coverageLabel: string;
+  clinic: { hostProfileId: string; name: string };
+  locum: { profileId: string; name: string };
+  hostFeedback: AdminReviewSide | null;
+  clinicReview: AdminReviewSide | null;
+};
+
+export type AdminPlacementReviewsResponse = {
+  summary: {
+    placements: number;
+    hostSubmitted: number;
+    hostPending: number;
+    clinicSubmitted: number;
+    clinicPending: number;
+    needsReview: number;
+  };
+  items: AdminPlacementReviewRow[];
+  clinicAverages: Record<string, { avg: number | null; reviews: number }>;
+  locumAverages: Record<string, { avg: number | null; reviews: number }>;
+};
+
+export async function adminListPlacementReviews(params?: {
+  filter?: string;
+  q?: string;
+}): Promise<AdminPlacementReviewsResponse> {
+  const qs = new URLSearchParams();
+  if (params?.filter && params.filter !== 'all') qs.set('filter', params.filter);
+  if (params?.q?.trim()) qs.set('q', params.q.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return adminFetchJson(`/api/admin/placement-reviews${suffix}`);
+}
+
 export type AdminReportCounts = Record<AdminReportStatus, number>;
 
 export async function adminListReports(status: AdminReportStatus = 'OPEN'): Promise<{ items: AdminReportRow[]; counts: AdminReportCounts }> {

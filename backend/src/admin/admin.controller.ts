@@ -156,6 +156,14 @@ export class AdminController {
     return this.admin.listReports({ status });
   }
 
+  @Get('placement-reviews')
+  async placementReviews(
+    @Query('filter') filter?: string,
+    @Query('q') q?: string,
+  ) {
+    return this.admin.listPlacementReviews({ filter, q });
+  }
+
   @Get('feedback')
   async listFeedback() {
     return this.feedback.listForAdmin();
