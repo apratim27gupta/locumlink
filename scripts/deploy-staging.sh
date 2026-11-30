@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# DEPRECATED: the dedicated staging VM has been retired.
+# Staging now runs on Cloud Run. Deploy with:
+#   ./scripts/deploy-cloudrun-nonprod.sh staging
+# See docs/STAGING_DEPLOY.md and docs/CLOUDRUN_NONPROD.md.
+# This script is kept only for reference and does nothing unless you set
+# ALLOW_LEGACY_VM_DEPLOY=1.
+#
 # Deploy latest staging branch on the dedicated staging VM.
 #
 # Usage (as root on staging-vm):
@@ -11,6 +18,13 @@
 #
 # See docs/STAGING_DEPLOY.md for when to use each mode.
 set -euo pipefail
+
+if [ "${ALLOW_LEGACY_VM_DEPLOY:-0}" != "1" ]; then
+  echo "DEPRECATED: staging runs on Cloud Run now." >&2
+  echo "Use: ./scripts/deploy-cloudrun-nonprod.sh staging" >&2
+  echo "(Set ALLOW_LEGACY_VM_DEPLOY=1 to override for an old VM.)" >&2
+  exit 1
+fi
 
 ROOT="${STAGING_ROOT:-/root/locumlink}"
 MODE="${1:-quick}"

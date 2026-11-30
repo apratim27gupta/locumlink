@@ -1,261 +1,110 @@
-# Staging deployment (dedicated VM)
+# Staging deployment (Cloud Run)
 
-Staging runs on its **own GCP VM** — not shared with production. Code from the **`staging`** branch; Postgres in **Docker** on the same machine.
+Staging and demo now run on **Cloud Run** against a shared **Cloud SQL** Postgres instance. The dedicated staging/demo VMs have been **retired**.
+
+- One-time infra setup (project, Artifact Registry, Cloud SQL, secrets, custom domains): see **[`CLOUDRUN_NONPROD.md`](./CLOUDRUN_NONPROD.md)**.
+- This page is the **day-to-day deploy** guide.
+
+> The old VM pieces (systemd services, `scripts/deploy-staging.sh`, and `docker-compose.staging-db.yml`) are obsolete and no longer used for staging. Staging/demo no longer run their own Postgres container; they use Cloud SQL.
 
 ## Architecture
 
 ```text
-staging.locumlink.ca  →  nginx  →  Next.js :3001
-                                    ↘ Nest API :3000 (via Next rewrites)
-Postgres Docker :5433 / l2_staging
-Supabase Auth (existing project) — OAuth only
-OTP: FIXED_OTP_CODE=000000, no emails
+staging.locumlink.ca → Cloud Run l2-web-staging
+                         └─ rewrites /api/* → l2-api-staging → Cloud SQL db l2_staging
+
+demo.locumlink.ca    → Cloud Run l2-web-demo
+                         └─ rewrites /api/* → l2-api-demo    → Cloud SQL db l2_demo
+
+Project:  locumlink-490817
+Region:   northamerica-northeast1
+Cloud SQL instance: locumlink-nonprod (shared; databases l2_staging and l2_demo)
+OTP: NODE_ENV=staging + FIXED_OTP_CODE=000000 on both APIs (no OTP emails)
 ```
 
-| Item | Staging VM |
-|------|------------|
-| App directory | `/root/locumlink` |
-| API port | `3000` |
-| Web port | `3001` |
-| Postgres | `127.0.0.1:5433/l2_staging` |
-| URL (current) | `http://34.47.59.251` |
-| URL (after DNS) | `https://staging.locumlink.ca` |
-| GCS key on VM | `/root/gcs-key.json` (one-time copy; not in git) |
+Custom domains are served through the global HTTPS load balancer (direct Cloud Run
+domain mapping is not available in `northamerica-northeast1`). See
+[`CLOUDRUN_NONPROD.md`](./CLOUDRUN_NONPROD.md#custom-domains).
 
-Production (`locumlink.ca`) stays on the **existing prod VM** — no changes required there.
+Production (`locumlink.ca`) is unchanged and is deployed separately.
 
 ---
 
-## 1. Provision the staging VM
+## Day-to-day deploy
 
-- GCP Compute Engine instance (same region as prod is fine)
-- Ubuntu 22.04+ or Debian
-- Open firewall: **22**, **80**, **443**
-- Attach a static external IP
-- DNS: **A record** `staging.locumlink.ca` → staging VM IP
+1. **On your laptop: push to `staging`.**
 
-Install on the VM:
+   ```bash
+   git push origin staging
+   ```
 
-```bash
-apt update && apt install -y git nginx certbot python3-certbot-nginx
-# Node 22 — use NodeSource or nvm
-curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
-apt install -y nodejs
-# Docker
-curl -fsSL https://get.docker.com | sh
-```
+2. **Deploy the Cloud Run services** (builds run in Cloud Build, so no local Docker is needed):
 
-Copy GCS service account JSON to e.g. `/root/gcs-key.json` (do not commit).
+   ```bash
+   # Web builds bake the public Supabase values into the Next bundle.
+   export NEXT_PUBLIC_SUPABASE_URL=...
+   export NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 
----
+   ./scripts/deploy-cloudrun-nonprod.sh staging
+   # and, when needed:
+   ./scripts/deploy-cloudrun-nonprod.sh demo
+   ```
 
-## 2. Clone and configure
+Prerequisites: `gcloud` authenticated (`gcloud auth login`) with access to project
+`locumlink-490817`. No local Docker required.
 
-```bash
-cd /root
-git clone https://github.com/apratim27gupta/locumlink.git locumlink
-cd /root/locumlink
-git checkout staging
-```
+### Deploy modes and flags
 
-### Env files (never commit)
+| Need | Command |
+|------|---------|
+| Normal deploy (API + web) | `./scripts/deploy-cloudrun-nonprod.sh staging` |
+| API only | `SKIP_WEB=1 ./scripts/deploy-cloudrun-nonprod.sh staging` |
+| Web only | `SKIP_API=1 ./scripts/deploy-cloudrun-nonprod.sh staging` |
+| Full env replace (rare; bootstrap / Editor accounts) | `FORCE_ENV_REPLACE=1 ENV_VARS_FILE=/path/to/env.yaml ./scripts/deploy-cloudrun-nonprod.sh staging` |
 
-**`backend/.env`** — shared secrets:
-
-```env
-GCS_PROJECT_ID=locumlink-490817
-GCS_BUCKET_NAME=documents_locumlink-staging
-GCS_KEY_FILE=/root/gcs-key.json
-GOOGLE_APPLICATION_CREDENTIALS=/root/gcs-key.json
-VAPID_PUBLIC_KEY=...
-VAPID_PRIVATE_KEY=...
-VAPID_EMAIL=mailto:...
-MAIL_FROM_ADDRESS=noreply@locumlink.ca
-MAIL_FROM_NAME=Locum Link Staging
-```
-
-**`backend/.env.staging`**:
-
-```env
-NODE_ENV=staging
-PORT=3000
-FIXED_OTP_CODE=000000
-DATABASE_URL=postgresql://postgres:<password>@127.0.0.1:5433/l2_staging
-JWT_SECRET=<openssl rand -hex 32>
-ADMIN_JWT_SECRET=<same-or-separate>
-SUPABASE_URL=https://dkfzestlyqgqnsztgymd.supabase.co
-SUPABASE_ANON_KEY=<anon-key>
-SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
-ALLOWED_ORIGINS=https://staging.locumlink.ca
-ADMIN_FRONTEND_REDIRECT_URL=https://staging.locumlink.ca/admin
-```
-
-**`frontend/.env.local`** — `JWT_SECRET` and `DATABASE_URL` must match backend:
-
-```env
-NEXT_PUBLIC_API_URL=https://staging.locumlink.ca
-NEXT_PUBLIC_APP_URL=https://staging.locumlink.ca
-API_INTERNAL_URL=http://127.0.0.1:3000
-NEXT_PUBLIC_SUPABASE_URL=https://dkfzestlyqgqnsztgymd.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-key>
-JWT_SECRET=<same as backend>
-DATABASE_URL=postgresql://postgres:<password>@127.0.0.1:5433/l2_staging
-```
-
-### Supabase Auth (OAuth only)
-
-In Supabase → Authentication → URL configuration, add:
-
-- Redirect URL: `https://staging.locumlink.ca/auth/callback`
-- Redirect URL: `calocumlinkapp://auth/callback` (mobile app OAuth — PKCE returns via custom scheme)
+**Env is image-only by default.** Values already set on the Cloud Run service
+(including Console-set `STRIPE_*`, `HST_REGISTRATION_NUMBER`, etc.) are the source of
+truth and are left untouched. Even with `FORCE_ENV_REPLACE`, Console-owned keys on the
+live service win over the YAML file.
 
 ---
 
-## 3. Database, build, TLS
+## Database migrations
 
-```bash
-cd /root/locumlink
-export STAGING_POSTGRES_PASSWORD='<strong-password>'
-docker compose -f docker-compose.staging-db.yml up -d
+**Migrations are applied automatically by deploying the API.** The backend container's
+start command runs `prisma migrate deploy` before the server boots
+(`backend/Dockerfile`), so each new API image applies any pending migrations against
+Cloud SQL on startup.
 
-export DATABASE_URL="postgresql://postgres:${STAGING_POSTGRES_PASSWORD}@127.0.0.1:5433/l2_staging"
-npm install
-npx prisma migrate deploy --schema=database/prisma/schema.prisma
-npm run db:seed:admin   # optional
+So for a schema change the flow is just: commit the migration under
+`database/prisma/migrations/`, push to `staging`, and deploy
+(`./scripts/deploy-cloudrun-nonprod.sh staging`). No separate migrate step or VM SSH is
+needed. Watch the new API revision's startup logs to confirm the migration ran.
 
-npm run build -w backend
-npm run build -w frontend
-
-certbot certonly --nginx -d staging.locumlink.ca
-cp nginx/locumlink-staging.conf /etc/nginx/sites-available/locumlink-staging
-ln -s /etc/nginx/sites-available/locumlink-staging /etc/nginx/sites-enabled/
-nginx -t && systemctl reload nginx
-```
+The DB is **Cloud SQL** (`locumlink-nonprod`), not a Cloud Run container, so data
+persists across deploys and scale-to-zero.
 
 ---
 
-## 4. systemd
+## OTP on staging / demo
 
-**`/etc/systemd/system/locumlink-api.service`**
-
-```ini
-[Unit]
-Description=Locum Link Staging API
-After=network.target docker.service
-Requires=docker.service
-
-[Service]
-Type=simple
-User=root
-WorkingDirectory=/root/locumlink/backend
-EnvironmentFile=-/root/locumlink/backend/.env
-EnvironmentFile=-/root/locumlink/backend/.env.staging
-Environment=NODE_ENV=staging
-Environment=PORT=3000
-ExecStartPre=/usr/bin/docker compose -f /root/locumlink/docker-compose.staging-db.yml up -d
-ExecStart=/usr/bin/npm run start:staging
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-**`/etc/systemd/system/locumlink-web.service`**
-
-```ini
-[Unit]
-Description=Locum Link Staging Web
-After=network.target locumlink-api.service
-
-[Service]
-Type=simple
-User=root
-WorkingDirectory=/root/locumlink/frontend
-Environment=NODE_ENV=production
-Environment=PORT=3001
-Environment=API_INTERNAL_URL=http://127.0.0.1:3000
-ExecStart=/usr/bin/npx next start -p 3001
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```bash
-systemctl daemon-reload
-systemctl enable --now locumlink-api locumlink-web
-```
-
----
-
-## 5. OTP on staging
-
-With `FIXED_OTP_CODE=000000` and `NODE_ENV=staging`:
+With `FIXED_OTP_CODE=000000` and `NODE_ENV=staging` on both APIs:
 
 - No OTP emails (user or admin)
-- Enter **`000000`** at verify step
+- Enter **`000000`** at the verify step
 
-Twilio is **not** required on the staging VM.
-
----
-
-## 6. Day-to-day deploy (by situation)
-
-On your laptop: **push to `staging`**. On the VM (as root): run the matching mode.
-
-```bash
-cd /root/locumlink
-chmod +x scripts/deploy-staging.sh   # once
-./scripts/deploy-staging.sh          # default — see table below
-```
-
-### Which mode?
-
-| Situation | Command | What it does |
-|-----------|---------|--------------|
-| **Normal code change** (most deploys) | `./scripts/deploy-staging.sh` | `git pull` → build → restart |
-| **`package.json` / lockfile changed** | `./scripts/deploy-staging.sh install` | pull → `npm install` → build → restart |
-| **New Prisma migration** | `./scripts/deploy-staging.sh migrate` | pull → migrate → build → restart |
-| **Only edited env files on VM** | `./scripts/deploy-staging.sh env` | restart services only |
-| **VM reboot / first deploy / unsure** | `./scripts/deploy-staging.sh full` | Postgres up → pull → install → migrate → build → restart |
-
-### Do you need `npm install` every time?
-
-**No.** Skip it unless `package.json` or `package-lock.json` changed in the pull. The default `quick` mode does not run it. Use `install` or `full` when dependencies changed.
-
-### Do you need `git pull` + build every time?
-
-**Yes**, for code changes. Services run compiled output (`backend/dist`, `frontend/.next`). Pull alone does not update what is running.
-
-### Manual equivalents
-
-**Quick (typical):**
-
-```bash
-cd /root/locumlink
-git pull origin staging
-npm run build -w backend
-npm run build -w frontend
-systemctl restart locumlink-api locumlink-web
-curl http://127.0.0.1:3000/api/health
-```
-
-**Env-only:**
-
-```bash
-systemctl restart locumlink-api locumlink-web
-```
+Twilio is not required on the non-prod services.
 
 ---
 
-## 7. Verify
+## Verify
 
 ```bash
-curl http://127.0.0.1:3000/api/health
+# App health (through the custom domain)
 curl https://staging.locumlink.ca/api/health
-docker exec l2_postgres_staging psql -U postgres -d l2_staging -c "SELECT count(*) FROM users;"
+curl https://demo.locumlink.ca/api/health
 ```
 
-Sign up on staging → confirm data exists only in staging Postgres, not on prod.
+- In the GCP Console, open the latest `l2-api-staging` revision and confirm it is serving
+  and that `prisma migrate deploy` succeeded in the startup logs.
+- Sign up on staging and confirm data lands in the `l2_staging` database (not prod).
