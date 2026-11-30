@@ -8,11 +8,11 @@ import {
   HOST_PHYSICIAN_GUIDE,
   sortResourcesByTitle,
 } from '@/lib/resourceGuides';
-import { SHARED_RESOURCE_DOCUMENTS } from '@/lib/publicResources';
+import { resourceDocumentsFor } from '@/lib/publicResources';
 import { useNextPageClientProps } from '@/lib/use-next-page-client-props';
 import type { HostProfile } from '@/types';
 
-const DOCUMENTS = SHARED_RESOURCE_DOCUMENTS.map((doc) =>
+const DOCUMENTS = resourceDocumentsFor('host').map((doc) =>
   doc.title === 'GP Locum Application Form'
     ? {
         ...doc,

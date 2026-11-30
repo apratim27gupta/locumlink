@@ -4,6 +4,9 @@ import {
   sortResourcesByTitle,
 } from '@/lib/resourceGuides';
 
+/** Who a resource document is most relevant to. 'both' shows on every page. */
+export type ResourceAudience = 'host' | 'locum' | 'both';
+
 /** Shared PDFs / external links used on host, locum, and public Resources pages. */
 export const SHARED_RESOURCE_DOCUMENTS = [
   {
@@ -12,6 +15,8 @@ export const SHARED_RESOURCE_DOCUMENTS = [
       'Official application form for the GP Locum Program. After a locum accepts, hosts can download a pre-filled copy from Applicants.',
     url: '/documents/gp-locum-application-form.pdf',
     icon: 'pdf' as const,
+    // The host completes and submits this form, so it is a host resource.
+    audience: 'host' as ResourceAudience,
   },
   {
     title: 'Locum Program Guidelines',
@@ -19,24 +24,37 @@ export const SHARED_RESOURCE_DOCUMENTS = [
       'Comprehensive guidelines for the Locum Program, last updated April 2024.',
     url: 'https://doctorsns.com/contract-and-support/master-agreement/programs-funding/locum-program',
     icon: 'link' as const,
+    audience: 'both' as ResourceAudience,
   },
   {
     title: 'Locum Program Claim Form',
     description:
-      'Claim form for the Locum Program covering Jun 15, 2026 – Mar 31, 2027.',
+      'Claim form for the Locum Program covering Jun 15, 2026 to Mar 31, 2027.',
     url: '/documents/locum-program-claim-form-2026-2027.pdf',
     icon: 'pdf' as const,
+    // The locum claims payment, so this is a locum resource.
+    audience: 'locum' as ResourceAudience,
   },
   {
     title: 'Atlantic Registry',
     description:
-      'Find out how and when to register with your Atlantic College to practise in all four Atlantic provinces',
+      'Find out how and when to register with your Atlantic College to practise in all four Atlantic provinces.',
     url: 'https://cpsns.ns.ca/registrants/physicians/your-practice/atlantic-registry/',
     icon: 'link' as const,
+    audience: 'locum' as ResourceAudience,
   },
 ];
 
 export type SharedResourceDocument = (typeof SHARED_RESOURCE_DOCUMENTS)[number];
+
+/** Documents relevant to a given role (role-specific plus shared ones). */
+export function resourceDocumentsFor(
+  role: 'host' | 'locum',
+): SharedResourceDocument[] {
+  return SHARED_RESOURCE_DOCUMENTS.filter(
+    (doc) => doc.audience === role || doc.audience === 'both',
+  );
+}
 
 export type PublicResourceItem =
   | { kind: 'guide'; id: string; title: string; description: string }
