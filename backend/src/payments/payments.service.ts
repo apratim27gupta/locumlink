@@ -2731,6 +2731,7 @@ export class PaymentsService {
           status: 'IGNORED',
           error: 'Stripe mode mismatch',
           processedAt: new Date(),
+          payload: event as unknown as Prisma.InputJsonValue,
         },
         update: {},
       });
@@ -2773,6 +2774,7 @@ export class PaymentsService {
           type: event.type,
           livemode: event.livemode,
           objectId,
+          payload: event as unknown as Prisma.InputJsonValue,
         },
       });
       return true;
