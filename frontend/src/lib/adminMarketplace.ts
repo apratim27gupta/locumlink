@@ -1,6 +1,33 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { AnalyticsDateRange } from './adminAnalyticsSummary';
 
+/** One match-fee invoice on a job (a job can have several). */
+export type AdminJobInvoice = {
+  id: string;
+  /** PRIMARY (one per placed application) or TIER_TOP_UP (half→full delta). */
+  kind: string;
+  status: string;
+  /** Total including HST, in cents. */
+  amountCents: number;
+  currency: string;
+  /** ISO paidAt, null when unpaid. */
+  paidAt: string | null;
+  createdAt: string;
+};
+
+/** Roll-up of a job's invoices for the admin jobs table. */
+export type AdminJobInvoiceSummary = {
+  /** Total number of invoices on the job. */
+  count: number;
+  /** How many are PAID. */
+  paidCount: number;
+  /** Sum of all PAID invoice totals (incl HST), in cents. */
+  totalPaidCents: number;
+  currency: string;
+  /** Every invoice, newest first. */
+  items: AdminJobInvoice[];
+};
+
 export type AdminJobListItem = {
   id: string;
   title: string;
@@ -8,6 +35,7 @@ export type AdminJobListItem = {
   location: string;
   isRural: boolean;
   isDeleted?: boolean;
+  invoice?: AdminJobInvoiceSummary | null;
   startDate: string | null;
   endDate: string | null;
   startTime: string | null;
@@ -171,11 +199,43 @@ export async function listAdminJobs(
             locumAcceptedAt: true,
           },
         },
+        matchFeeInvoices: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            kind: true,
+            status: true,
+            amountCents: true,
+            taxCents: true,
+            currency: true,
+            paidAt: true,
+            createdAt: true,
+          },
+        },
       },
     }),
   ]);
 
   const items: AdminJobListItem[] = rows.map((row) => {
+    const invoiceItems: AdminJobInvoice[] = row.matchFeeInvoices.map((inv) => ({
+      id: inv.id,
+      kind: inv.kind,
+      status: inv.status,
+      amountCents: inv.amountCents + inv.taxCents,
+      currency: inv.currency,
+      paidAt: inv.paidAt ? inv.paidAt.toISOString() : null,
+      createdAt: inv.createdAt.toISOString(),
+    }));
+    const paidItems = invoiceItems.filter((i) => i.status === 'PAID');
+    const invoice: AdminJobInvoiceSummary | null = invoiceItems.length
+      ? {
+          count: invoiceItems.length,
+          paidCount: paidItems.length,
+          totalPaidCents: paidItems.reduce((sum, i) => sum + i.amountCents, 0),
+          currency: invoiceItems[0].currency,
+          items: invoiceItems,
+        }
+      : null;
     const selectedCount = row.applications.filter(
       (a) => a.status === 'SHORTLISTED' || a.status === 'CONFIRMED',
     ).length;
@@ -188,6 +248,7 @@ export async function listAdminJobs(
       status: row.status,
       location: row.location,
       isRural: row.isRural,
+      invoice,
       startDate: row.startDate ? row.startDate.toISOString().slice(0, 10) : null,
       endDate: row.endDate ? row.endDate.toISOString().slice(0, 10) : null,
       startTime: row.startTime,

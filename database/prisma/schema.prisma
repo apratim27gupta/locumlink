@@ -1026,6 +1026,7 @@ model StripeWebhookEvent {
   status      StripeWebhookEventStatus @default(PROCESSING)
   attempts    Int                      @default(1)
   error       String?                  @db.Text
+  payload     Json?                    @db.JsonB
   receivedAt  DateTime                 @default(now()) @map("received_at")
   processedAt DateTime?                @map("processed_at")
 

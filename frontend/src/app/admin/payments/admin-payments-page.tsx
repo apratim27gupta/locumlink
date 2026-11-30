@@ -93,6 +93,16 @@ export default function AdminPaymentsPage() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [reminderMenuId, setReminderMenuId] = useState<string | null>(null);
   const [refundConfirm, setRefundConfirm] = useState<RefundConfirmState | null>(null);
+  // Deep-link from the admin jobs table: ?job=<id> narrows to one post's invoices,
+  // ?invoice=<id> scrolls to and highlights that card.
+  const [jobFilter, setJobFilter] = useState<string | null>(null);
+  const [focusInvoiceId, setFocusInvoiceId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setJobFilter(params.get('job'));
+    setFocusInvoiceId(params.get('invoice'));
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -102,6 +112,7 @@ export default function AdminPaymentsPage() {
         adminListMatchFees({
           status: statusFilter || undefined,
           escalatedOnly,
+          jobPostingId: jobFilter || undefined,
         }),
         adminMatchFeeSummary(),
       ]);
@@ -113,11 +124,25 @@ export default function AdminPaymentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, escalatedOnly]);
+  }, [statusFilter, escalatedOnly, jobFilter]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // After the filtered list loads, scroll to and briefly highlight the target invoice.
+  useEffect(() => {
+    if (loading || !focusInvoiceId) return;
+    if (!items.some((i) => i.id === focusInvoiceId)) return;
+    const el = document.getElementById(`mf-${focusInvoiceId}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [loading, focusInvoiceId, items]);
+
+  const clearJobFilter = useCallback(() => {
+    setJobFilter(null);
+    setFocusInvoiceId(null);
+    window.history.replaceState(null, '', '/admin/payments');
+  }, []);
 
   async function runAction(invoiceId: string, action: () => Promise<unknown>) {
     setBusyId(invoiceId);
@@ -317,8 +342,37 @@ export default function AdminPaymentsPage() {
         {error ? <div style={{ color: '#B91C1C', marginBottom: 12 }}>{error}</div> : null}
         {loading ? <div>Loading…</div> : null}
 
+        {jobFilter ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              padding: '10px 14px',
+              marginBottom: 12,
+              borderRadius: 8,
+              background: '#EFF6FF',
+              border: '1px solid #BFDBFE',
+              color: '#1E3A8A',
+            }}
+          >
+            <span>
+              Showing invoices for one job posting
+              {items[0]?.jobTitle ? ` — ${items[0].jobTitle}` : ''}.
+            </span>
+            <button type="button" className="btn btn-secondary" onClick={clearJobFilter}>
+              Show all invoices
+            </button>
+          </div>
+        ) : null}
+
         {!loading && items.length === 0 ? (
-          <div style={{ color: '#6B7280' }}>No invoices found.</div>
+          <div style={{ color: '#6B7280' }}>
+            {jobFilter
+              ? 'No match-fee invoices for this job posting.'
+              : 'No invoices found.'}
+          </div>
         ) : null}
 
         <div style={{ display: 'grid', gap: 12 }}>
@@ -338,14 +392,17 @@ export default function AdminPaymentsPage() {
             const guide = invoice.statusGuide;
             const tl = invoice.timeline;
             const refundWhy = matchFeeRefundDueReason(invoice);
+            const focused = focusInvoiceId === invoice.id;
             return (
               <div
                 key={invoice.id}
+                id={`mf-${invoice.id}`}
                 style={{
-                  border: '1px solid #E5E7EB',
+                  border: focused ? '2px solid #2563EB' : '1px solid #E5E7EB',
                   borderRadius: 12,
                   padding: 16,
-                  background: '#fff',
+                  background: focused ? '#EFF6FF' : '#fff',
+                  scrollMarginTop: 80,
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>

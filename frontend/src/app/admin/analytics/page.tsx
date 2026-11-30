@@ -18,6 +18,7 @@ import { adminDownloadAnalyticsReport, adminFetchJson } from '@/lib/adminApi';
 import type { AnalyticsSummary } from '@/lib/adminAnalyticsSummary';
 import type {
   AdminApplicationItem,
+  AdminJobInvoiceSummary,
   AdminJobListItem,
 } from '@/lib/adminMarketplace';
 
@@ -88,6 +89,53 @@ function fmtDate(iso: string | null | undefined): string {
   } catch {
     return iso;
   }
+}
+
+function fmtCents(cents: number): string {
+  return `CA$${(cents / 100).toFixed(2)}`;
+}
+
+function invoiceKindLabel(kind: string): string {
+  if (kind === 'TIER_TOP_UP') return 'Top-up fee';
+  if (kind === 'PRIMARY') return 'Match fee';
+  return kind;
+}
+
+function invoiceCell(
+  invoice: AdminJobInvoiceSummary | null | undefined,
+  jobId: string,
+) {
+  if (!invoice || invoice.items.length === 0) {
+    return <span className="text-muted">No invoice</span>;
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {invoice.count > 1 ? (
+        <div className="text-sm text-muted">
+          {invoice.count} invoices · {invoice.paidCount} paid
+          {invoice.totalPaidCents > 0
+            ? ` · ${fmtCents(invoice.totalPaidCents)} collected`
+            : ''}
+        </div>
+      ) : null}
+      {invoice.items.map((inv) => (
+        <Link
+          key={inv.id}
+          href={`/admin/payments?job=${jobId}&invoice=${inv.id}`}
+          onClick={(e) => e.stopPropagation()}
+          style={{ lineHeight: 1.3, textDecoration: 'none', color: 'inherit' }}
+          title="Open in Match fees"
+        >
+          <span className="status-badge">{inv.status}</span>{' '}
+          <span className="text-sm">{fmtCents(inv.amountCents)}</span>
+          <div className="text-sm text-muted">
+            {invoiceKindLabel(inv.kind)}
+            {inv.paidAt ? ` · paid ${fmtDate(inv.paidAt)}` : ''}
+          </div>
+        </Link>
+      ))}
+    </div>
+  );
 }
 
 function scheduleLabel(job: {
@@ -576,19 +624,20 @@ export default function AdminAnalyticsPage() {
                 <th>Apps</th>
                 <th>Selected</th>
                 <th>Accepted</th>
+                <th>Invoice</th>
                 <th>Posted</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="text-muted">
+                  <td colSpan={10} className="text-muted">
                     Loading…
                   </td>
                 </tr>
               ) : jobs.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="text-muted">
+                  <td colSpan={10} className="text-muted">
                     No jobs in this period.
                   </td>
                 </tr>
@@ -629,13 +678,19 @@ export default function AdminAnalyticsPage() {
                       <td>{job.applicationCount}</td>
                       <td>{job.selectedCount}</td>
                       <td>{job.acceptedCount}</td>
+                      <td
+                        className="text-sm"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {invoiceCell(job.invoice, job.id)}
+                      </td>
                       <td className="text-sm">{fmtDate(job.createdAt)}</td>
                     </tr>,
                   ];
                   if (expandedJobId === job.id) {
                     rows.push(
                       <tr key={`${job.id}-detail`}>
-                        <td colSpan={9}>
+                        <td colSpan={10}>
                           {jobDetailLoading ? (
                             <p className="text-sm text-muted">Loading applicants…</p>
                           ) : jobDetail && jobDetail.job.id === job.id ? (
