@@ -24,9 +24,8 @@ export default function WhatHappensNextPanel({
         marginTop: 12,
       }}
     >
-      <div style={{ fontSize: 13, fontWeight: 700, color: '#0F1523', display: 'flex', gap: 6 }}>
-        <span aria-hidden>{step.emoji}</span>
-        <span>{step.heading}</span>
+      <div style={{ fontSize: 13, fontWeight: 700, color: '#0F1523' }}>
+        {step.heading}
       </div>
       <div style={{ fontSize: 12, color: '#5A6478', marginTop: 4, lineHeight: 1.5 }}>
         {step.happened}
