@@ -584,17 +584,33 @@ export class AdminService {
       ['OPEN', 'DISMISSED', 'WARNED', 'SUSPENDED'].includes(params.status)
         ? (params.status as UserReportStatus)
         : UserReportStatus.OPEN;
-    const rows = await this.prisma.userReport.findMany({
-      where: { status },
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-      include: {
-        reporter: { select: reportUserSelect },
-        reported: { select: reportUserSelect },
-        reviewedBy: { select: { id: true, email: true, name: true } },
-      },
-    });
+    const [rows, grouped] = await Promise.all([
+      this.prisma.userReport.findMany({
+        where: { status },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        include: {
+          reporter: { select: reportUserSelect },
+          reported: { select: reportUserSelect },
+          reviewedBy: { select: { id: true, email: true, name: true } },
+        },
+      }),
+      this.prisma.userReport.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+    ]);
+    const counts: Record<UserReportStatus, number> = {
+      OPEN: 0,
+      WARNED: 0,
+      SUSPENDED: 0,
+      DISMISSED: 0,
+    };
+    for (const g of grouped) {
+      counts[g.status] = g._count._all;
+    }
     return {
+      counts,
       items: rows.map((row) => ({
         id: row.id,
         reason: row.reason,

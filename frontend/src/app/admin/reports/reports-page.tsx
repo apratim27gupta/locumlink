@@ -8,6 +8,7 @@ import {
   adminActionReport,
   adminGetReport,
   adminListReports,
+  type AdminReportCounts,
   type AdminReportDetail,
   type AdminReportRow,
   type AdminReportStatus,
@@ -15,6 +16,13 @@ import {
 import { useAdminStats } from '@/components/AdminStatsContext';
 
 const STATUS_OPTIONS: AdminReportStatus[] = ['OPEN', 'WARNED', 'SUSPENDED', 'DISMISSED'];
+
+const STATUS_LABELS: Record<AdminReportStatus, string> = {
+  OPEN: 'Open',
+  WARNED: 'Warned',
+  SUSPENDED: 'Suspended',
+  DISMISSED: 'Dismissed',
+};
 
 function reasonLabel(reason: string): string {
   return reason
@@ -105,6 +113,7 @@ function ActionModal({
 export default function AdminReportsPage({ initialReportId }: { initialReportId?: string }) {
   const [status, setStatus] = useState<AdminReportStatus>('OPEN');
   const [reports, setReports] = useState<AdminReportRow[]>([]);
+  const [counts, setCounts] = useState<AdminReportCounts | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(initialReportId ?? null);
   const [detail, setDetail] = useState<AdminReportDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -120,6 +129,7 @@ export default function AdminReportsPage({ initialReportId }: { initialReportId?
     try {
       const data = await adminListReports(status);
       setReports(data.items);
+      setCounts(data.counts);
       if (!selectedId && data.items[0]) setSelectedId(data.items[0].id);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load reports');
@@ -172,13 +182,13 @@ export default function AdminReportsPage({ initialReportId }: { initialReportId?
   return (
     <AdminLayout>
       <div className="page-header">
-        <h1 className="page-title">Reports</h1>
+        <h1 className="page-title">User Reports &amp; Safety</h1>
         <p className="page-description">
-          Review user reports, inspect recent message context, warn users, or suspend accounts.
+          Review user reports, inspect recent message context, then warn users, suspend accounts, or dismiss the report.
         </p>
       </div>
 
-      <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 12, marginBottom: 10, flexWrap: 'wrap' }}>
         {STATUS_OPTIONS.map((s) => (
           <button
             key={s}
@@ -189,10 +199,30 @@ export default function AdminReportsPage({ initialReportId }: { initialReportId?
               setSelectedId(null);
             }}
           >
-            {s.charAt(0) + s.slice(1).toLowerCase()}
+            {STATUS_LABELS[s]}
+            {counts ? (
+              <span
+                style={{
+                  marginLeft: 8,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  padding: '1px 8px',
+                  borderRadius: 999,
+                  background: status === s ? 'rgba(255,255,255,0.25)' : '#eef2ff',
+                  color: status === s ? '#fff' : '#4338ca',
+                }}
+              >
+                {counts[s]}
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
+
+      <p style={{ margin: '0 0 16px', fontSize: 13, color: '#64748b' }}>
+        <strong>Dismissed</strong> means the report was reviewed and closed with no action — it does <strong>not</strong>{' '}
+        deactivate or suspend the reported user&apos;s account.
+      </p>
 
       {error ? <div className="alert"><div className="alert-description">{error}</div></div> : null}
 
@@ -246,7 +276,9 @@ export default function AdminReportsPage({ initialReportId }: { initialReportId?
                     {detail.reported.email} · {detail.reported.role} · {detail.reported.status}
                   </p>
                 </div>
-                <span className="status-badge">{detail.status}</span>
+                <span className="status-badge" title={detail.status === 'DISMISSED' ? 'Report closed with no action' : undefined}>
+                  {STATUS_LABELS[detail.status]}
+                </span>
               </div>
 
               <div style={{ marginTop: 18, padding: 14, background: '#f8fafc', borderRadius: 8 }}>
@@ -282,14 +314,14 @@ export default function AdminReportsPage({ initialReportId }: { initialReportId?
 
               {detail.status === 'OPEN' ? (
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 22, flexWrap: 'wrap' }}>
-                  <button type="button" className="btn" disabled={actionBusy} onClick={() => void runAction('DISMISS')}>
-                    Dismiss
-                  </button>
                   <button type="button" className="btn btn-warning" disabled={actionBusy} onClick={() => setModal('WARN')}>
                     Send warning
                   </button>
                   <button type="button" className="btn btn-danger" disabled={actionBusy} onClick={() => setModal('SUSPEND')}>
                     Suspend account
+                  </button>
+                  <button type="button" className="btn" disabled={actionBusy} onClick={() => void runAction('DISMISS')} title="Close this report with no action; the user's account is not affected.">
+                    Dismiss report
                   </button>
                 </div>
               ) : null}

@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { FeedbackCategory, FeedbackStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const MAX_FEEDBACK_LENGTH = 2000;
@@ -66,6 +67,8 @@ export class FeedbackService {
         return {
           id: row.id,
           message: row.message,
+          category: row.category,
+          status: row.status,
           createdAt: row.createdAt,
           user: {
             id: u.id,
@@ -76,5 +79,25 @@ export class FeedbackService {
         };
       }),
     };
+  }
+
+  async updateForAdmin(
+    id: string,
+    patch: { category?: FeedbackCategory; status?: FeedbackStatus },
+  ) {
+    const existing = await this.prisma.feedback.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('Feedback not found.');
+
+    await this.prisma.feedback.update({
+      where: { id },
+      data: {
+        ...(patch.category ? { category: patch.category } : {}),
+        ...(patch.status ? { status: patch.status } : {}),
+      },
+    });
+    return { success: true };
   }
 }

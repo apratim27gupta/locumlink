@@ -838,11 +838,25 @@ model UserReport {
   @@map("user_reports")
 }
 
+enum FeedbackCategory {
+  BUG
+  SUGGESTION
+  OTHER
+}
+
+enum FeedbackStatus {
+  NEW
+  REVIEWED
+  RESOLVED
+}
+
 model Feedback {
-  id        String   @id @default(cuid())
-  userId    String   @map("user_id")
-  message   String   @db.VarChar(2000)
-  createdAt DateTime @default(now()) @map("created_at")
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  message   String           @db.VarChar(2000)
+  category  FeedbackCategory @default(OTHER)
+  status    FeedbackStatus   @default(NEW)
+  createdAt DateTime         @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

@@ -100,14 +100,14 @@ function AdminLayoutInner({ children }: { children: ReactNode }) {
     },
     {
       id: 'reports',
-      label: 'Reports',
+      label: 'Reports & Safety',
       href: '/admin/reports',
       icon: <AlertTriangle size={20} />,
       badge: openReports > 0 ? openReports : undefined,
     },
     {
       id: 'feedback',
-      label: 'Feedbacks',
+      label: 'Product Feedback',
       href: '/admin/feedback',
       icon: <MessageSquare size={20} />,
     },
