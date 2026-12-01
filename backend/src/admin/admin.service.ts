@@ -258,11 +258,30 @@ export class AdminService {
           user: { role: Role.LOCUM },
         },
       }),
-      this.prisma.locumProfile.count({
+      // Fetch (not count) pending profiles so the badge can apply the same
+      // credential-queue eligibility filter the list uses. A raw count here
+      // over-counts: it includes empty pending profiles (no CPSNS, no docs,
+      // no name) that are hidden from the queue list, so the two never match.
+      this.prisma.locumProfile.findMany({
         where: { cpsnsVerificationStatus: { in: VERIFICATION_PENDING_FILTER } },
+        select: {
+          cpsnsVerificationStatus: true,
+          cpsnsId: true,
+          licenseFileName: true,
+          resumeFileName: true,
+          firstName: true,
+          lastName: true,
+        },
       }),
-      this.prisma.hostProfile.count({
+      this.prisma.hostProfile.findMany({
         where: { cpsnsVerificationStatus: { in: VERIFICATION_PENDING_FILTER } },
+        select: {
+          cpsnsVerificationStatus: true,
+          cpsnsNumber: true,
+          practiceName: true,
+          licenseFile: true,
+          photoIdFile: true,
+        },
       }),
       this.prisma.jobPosting.count({
         where: { status: PostingStatus.ACTIVE, isDeleted: false },
@@ -299,7 +318,12 @@ export class AdminService {
     }
 
     const pendingVerifications =
-      pendingLocumVerifications + pendingHostVerifications;
+      pendingLocumVerifications.filter((p) =>
+        isEligibleForCredentialQueueLocum(p),
+      ).length +
+      pendingHostVerifications.filter((p) =>
+        isEligibleForCredentialQueueHost(p),
+      ).length;
 
     // Fill rate: confirmed / total applications * 100
     const fillRate =
