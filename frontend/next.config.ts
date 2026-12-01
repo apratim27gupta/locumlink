@@ -73,6 +73,10 @@ const nextConfig: NextConfig = {
     ).replace(/\/$/, '');
     return [
       { source: '/favicon.ico', destination: '/icon-192.png' },
+      // NOTE: /api/admin/* is an explicit allowlist, not a catch-all. Every new
+      // admin API route must get a matching entry below, or it will 404 through
+      // the domain even though the backend route is fine. (Non-admin /api/* uses
+      // :path* wildcards further down, so those do not need per-route entries.)
       { source: '/api/admin-auth/:path*', destination: `${apiBase}/api/admin-auth/:path*` },
       { source: '/api/admin/stats', destination: `${apiBase}/api/admin/stats` },
       { source: '/api/admin/analytics/summary', destination: `${apiBase}/api/admin/analytics/summary` },
