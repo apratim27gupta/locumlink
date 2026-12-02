@@ -23,7 +23,6 @@ import {
   MATCH_FEE_CANCELLATION_WINDOW_DAYS,
   MATCH_FEE_HALF_CENTS,
   MATCH_FEE_FULL_CENTS,
-  MATCH_FEE_OVERDUE_REMINDER_INTERVAL_DAYS,
   computeMatchFeeAmountCents,
   isPostingGrandfatheredFromMatchFee,
   matchFeeTierFromHours,
@@ -2007,28 +2006,30 @@ export class PaymentsService {
       await this.recordMatchFeeEvent(invoice.id, 'OVERDUE', {
         detail: `Due date was ${invoice.dueAt.toLocaleDateString('en-CA', { timeZone: 'UTC' })}.`,
       });
-      // Intentionally leave lastReminderAt null. sendRecurringOverdueReminders
-      // runs right after this in the lifecycle cron and will send the first
+      // Intentionally leave lastReminderAt null. sendInitialOverdueReminders
+      // runs right after this in the lifecycle cron and sends the first
       // actionable payment reminder now, at the moment the invoice turns
-      // overdue (with the pay link and a PAYMENT_REMINDER timeline entry), then
-      // repeat on the normal interval. The host is NOT flagged for admin review
-      // here; that happens only at escalation (see syncHostReviewFlag).
+      // overdue (with the pay link and a PAYMENT_REMINDER timeline entry). That
+      // is the only overdue reminder; the second and final one is sent at
+      // escalation. The host is NOT flagged for admin review here; that happens
+      // only at escalation (see syncHostReviewFlag).
       await this.syncHostReviewFlag(invoice.hostProfileId);
     }
   }
 
   /**
-   * Re-notifies hosts with overdue unpaid match fees on a fixed interval until paid or escalated.
-   * The first overdue notification is sent by markOverdueInvoices; this covers follow-ups.
+   * Sends the single overdue reminder once an invoice turns overdue. The host
+   * gets exactly two automated reminders in total: this one just after the due
+   * date, and a second at escalation (see escalateLongOverdueInvoices). This
+   * pass does not recur: it only picks invoices that have never been reminded
+   * (lastReminderAt null) and are not yet escalated.
    */
-  async sendRecurringOverdueReminders(now = new Date()) {
-    const cutoff = new Date(
-      now.getTime() - MATCH_FEE_OVERDUE_REMINDER_INTERVAL_DAYS * 24 * 60 * 60_000,
-    );
+  async sendInitialOverdueReminders(now = new Date()) {
     const overdue = await this.prisma.matchFeeInvoice.findMany({
       where: {
         status: 'OVERDUE',
-        OR: [{ lastReminderAt: null }, { lastReminderAt: { lt: cutoff } }],
+        lastReminderAt: null,
+        escalatedAt: null,
       },
       include: {
         jobPosting: { select: { title: true } },
@@ -2088,6 +2089,7 @@ export class PaymentsService {
             id: true,
             practiceName: true,
             userId: true,
+            user: { select: { email: true } },
           },
         },
       },
@@ -2098,7 +2100,7 @@ export class PaymentsService {
 
       await this.prisma.matchFeeInvoice.update({
         where: { id: invoice.id },
-        data: { escalatedAt: now },
+        data: { escalatedAt: now, lastReminderAt: now },
       });
       await this.recordMatchFeeEvent(invoice.id, 'ESCALATED', {
         detail: 'Unpaid match fee overdue beyond policy threshold.',
@@ -2107,6 +2109,30 @@ export class PaymentsService {
         where: { id: invoice.hostProfileId },
         data: { matchFeeReviewRequired: true },
       });
+
+      // Second (and final) automated reminder to the host, sent at escalation.
+      const host = invoice.hostProfile;
+      if (host?.userId && host.user?.email) {
+        await this.notifications.notifyHostMatchFeePaymentReminder({
+          recipientId: host.userId,
+          recipientEmail: host.user.email,
+          jobTitle: invoice.jobPosting.title,
+          jobPostingId: invoice.jobPostingId,
+          dueAt: invoice.dueAt,
+          invoiceId: invoice.id,
+          payToken: await this.ensureInvoicePayAccessToken(invoice.id),
+          amountCents: matchFeeTotalCents(invoice),
+          taxCents: invoice.taxCents,
+          status: 'OVERDUE',
+          sendEmail: true,
+          sendNotification: true,
+        });
+        await this.recordMatchFeeEvent(invoice.id, 'PAYMENT_REMINDER', {
+          detail: 'Automated escalation reminder (email + in-app)',
+          actor: 'SYSTEM',
+        });
+      }
+
       await this.adminNotifications.notifyMatchFeeOverdueEscalation({
         invoiceId: invoice.id,
         hostPracticeName: invoice.hostProfile.practiceName,

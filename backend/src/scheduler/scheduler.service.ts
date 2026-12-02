@@ -408,7 +408,7 @@ export class SchedulerService {
     try {
       await this.paymentsService.reconcileTierTopUpsAfterCompletion();
       await this.paymentsService.markOverdueInvoices();
-      await this.paymentsService.sendRecurringOverdueReminders();
+      await this.paymentsService.sendInitialOverdueReminders();
       await this.paymentsService.escalateLongOverdueInvoices();
     } catch (err) {
       cron.failed();
