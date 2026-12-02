@@ -1965,13 +1965,14 @@ export class PaymentsService {
   }
 
   async syncHostReviewFlag(hostProfileId: string) {
+    // Flag the host for admin review only once an invoice has ESCALATED
+    // (30 days past due), not the moment it turns overdue. Overdue hosts are
+    // chased by automated reminders first; admin review is the escalation step.
     const openIssues = await this.prisma.matchFeeInvoice.count({
       where: {
         hostProfileId,
-        OR: [
-          { status: 'OVERDUE' },
-          { escalatedAt: { not: null }, status: { in: ['PENDING', 'OVERDUE'] } },
-        ],
+        escalatedAt: { not: null },
+        status: { in: ['PENDING', 'OVERDUE'] },
       },
     });
     await this.prisma.hostProfile.update({
@@ -2001,22 +2002,17 @@ export class PaymentsService {
     for (const invoice of due) {
       await this.prisma.matchFeeInvoice.update({
         where: { id: invoice.id },
-        data: { status: 'OVERDUE', lastReminderAt: now },
+        data: { status: 'OVERDUE' },
       });
       await this.recordMatchFeeEvent(invoice.id, 'OVERDUE', {
         detail: `Due date was ${invoice.dueAt.toLocaleDateString('en-CA', { timeZone: 'UTC' })}.`,
       });
-      const host = invoice.hostProfile;
-      if (host?.userId && host.user?.email) {
-        await this.notifications.notifyHostMatchFeeOverdue({
-          recipientId: host.userId,
-          recipientEmail: host.user.email,
-          jobTitle: invoice.jobPosting.title,
-          invoiceId: invoice.id,
-          amountCents: matchFeeTotalCents(invoice),
-          taxCents: invoice.taxCents,
-        });
-      }
+      // Intentionally leave lastReminderAt null. sendRecurringOverdueReminders
+      // runs right after this in the lifecycle cron and will send the first
+      // actionable payment reminder now, at the moment the invoice turns
+      // overdue (with the pay link and a PAYMENT_REMINDER timeline entry), then
+      // repeat on the normal interval. The host is NOT flagged for admin review
+      // here; that happens only at escalation (see syncHostReviewFlag).
       await this.syncHostReviewFlag(invoice.hostProfileId);
     }
   }
