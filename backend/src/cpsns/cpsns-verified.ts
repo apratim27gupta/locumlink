@@ -23,6 +23,44 @@ export function didCpsnsDocumentChange(
   return (existing?.trim() ?? '') !== n;
 }
 
+/**
+ * Decides which (if any) admin verification email a profile save should
+ * trigger, so admins are not spammed with multiple mails for one user.
+ *
+ * Rules:
+ * - A first submission into review (no prior profile, or previously
+ *   UNVERIFIED/REJECTED) sends exactly ONE generic credential email, even
+ *   when both a CPSNS number and a document were provided at once.
+ * - An already-reviewed profile (PENDING_REVIEW or VERIFIED) sends a CPSNS
+ *   email only when the number or document actually changed — at most one.
+ * - A plain re-save with no CPSNS change sends nothing.
+ */
+export function decideCredentialAdminNotification(params: {
+  previousStatus: VerificationStatus | null | undefined;
+  cpsnsNumberChanged: boolean;
+  cpsnsDocumentChanged: boolean;
+  profileSubmittedForReview: boolean;
+}):
+  | { kind: 'none' }
+  | { kind: 'credential' }
+  | { kind: 'cpsns'; changeType: 'number' | 'document' } {
+  const { previousStatus, cpsnsNumberChanged, cpsnsDocumentChanged } = params;
+  const isFirstSubmission =
+    !previousStatus ||
+    previousStatus === VerificationStatus.UNVERIFIED ||
+    previousStatus === VerificationStatus.REJECTED;
+  if (isFirstSubmission) {
+    return params.profileSubmittedForReview
+      ? { kind: 'credential' }
+      : { kind: 'none' };
+  }
+  // Already PENDING_REVIEW or VERIFIED: only a real CPSNS change notifies,
+  // collapsed to a single email (number takes precedence over document).
+  if (cpsnsNumberChanged) return { kind: 'cpsns', changeType: 'number' };
+  if (cpsnsDocumentChanged) return { kind: 'cpsns', changeType: 'document' };
+  return { kind: 'none' };
+}
+
 export function isInternalCpsnsPlaceholder(raw: string): boolean {
   return /^pending(?:[-_]|$)/i.test(raw.trim());
 }
