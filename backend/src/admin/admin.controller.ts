@@ -156,9 +156,40 @@ export class AdminController {
     return this.admin.listReports({ status });
   }
 
+  @Get('placement-reviews')
+  async placementReviews(
+    @Query('filter') filter?: string,
+    @Query('q') q?: string,
+  ) {
+    return this.admin.listPlacementReviews({ filter, q });
+  }
+
   @Get('feedback')
   async listFeedback() {
     return this.feedback.listForAdmin();
+  }
+
+  @Patch('feedback/:id')
+  @HttpCode(HttpStatus.OK)
+  async patchFeedback(
+    @Param('id') id: string,
+    @Body() body: { category?: string; status?: string },
+  ) {
+    const categories = ['BUG', 'SUGGESTION', 'OTHER'];
+    const statuses = ['NEW', 'REVIEWED', 'RESOLVED'];
+    if (body?.category !== undefined && !categories.includes(body.category)) {
+      throw new BadRequestException('Invalid category');
+    }
+    if (body?.status !== undefined && !statuses.includes(body.status)) {
+      throw new BadRequestException('Invalid status');
+    }
+    if (body?.category === undefined && body?.status === undefined) {
+      throw new BadRequestException('category or status is required');
+    }
+    return this.feedback.updateForAdmin(id, {
+      category: body.category as never,
+      status: body.status as never,
+    });
   }
 
   @Get('demo-requests')

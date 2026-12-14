@@ -5,6 +5,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { EmailDigestService } from '../notifications/email-digest.service.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { PlacementFeedbackService } from '../placement-feedback/placement-feedback.service.js';
+import { ClinicReviewService } from '../clinic-review/clinic-review.service.js';
 import { browseShiftStartActiveSql, postingStatusAfterLocumAccept } from '../host/job-schedule.util.js';
 import { startCron } from '../telemetry/app-metrics.js';
 
@@ -37,6 +38,7 @@ export class SchedulerService {
     private readonly emailDigest: EmailDigestService,
     private readonly paymentsService: PaymentsService,
     private readonly placementFeedback: PlacementFeedbackService,
+    private readonly clinicReview: ClinicReviewService,
   ) {}
 
   private async shiftReminderAlreadySent(
@@ -375,6 +377,16 @@ export class SchedulerService {
             err,
           );
         }
+        try {
+          await this.clinicReview.requestReviewsForCompletedPostings(
+            toComplete,
+          );
+        } catch (err) {
+          this.logger.error(
+            'Clinic review requests after completion failed',
+            err,
+          );
+        }
       }
       if (toOngoing.length > 0) {
         await this.prisma.jobPosting.updateMany({
@@ -430,6 +442,23 @@ export class SchedulerService {
     } catch (err) {
       cron.failed();
       this.logger.error('Placement feedback reminder cron failed', err);
+    } finally {
+      cron.end();
+    }
+  }
+
+  /** One reminder for pending clinic reviews (3+ days old). */
+  @Cron(CronExpression.EVERY_DAY_AT_10AM)
+  async handleClinicReviewReminders(): Promise<void> {
+    const cron = startCron('clinic_review_reminders');
+    try {
+      const sent = await this.clinicReview.sendPendingReminders();
+      if (sent > 0) {
+        this.logger.log(`Sent ${sent} clinic review reminder(s)`);
+      }
+    } catch (err) {
+      cron.failed();
+      this.logger.error('Clinic review reminder cron failed', err);
     } finally {
       cron.end();
     }

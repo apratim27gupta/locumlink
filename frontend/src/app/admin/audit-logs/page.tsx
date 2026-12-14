@@ -19,15 +19,18 @@ type LogRow = {
 function fmtTimestamp(ts: string): string {
   try {
     const d = new Date(ts);
-    return d.toLocaleString(undefined, {
+    // Admin-only ops view: show a readable date/time with the Atlantic zone
+    // label (AST in winter, ADT in summer) so the zone is unambiguous here.
+    return d.toLocaleString('en-US', {
       year: 'numeric',
-      month: '2-digit',
+      month: 'short',
       day: '2-digit',
-      hour: '2-digit',
+      hour: 'numeric',
       minute: '2-digit',
       second: '2-digit',
-      hour12: false,
+      hour12: true,
       timeZone: APP_TIME_ZONE,
+      timeZoneName: 'short',
     });
   } catch {
     return ts;
@@ -149,7 +152,7 @@ export default function AdminAuditLogsPage() {
             ) : (
               rows.map((r) => (
                 <tr key={r.id}>
-                  <td style={{ fontFamily: 'monospace', fontSize: 13, color: '#64748b' }}>
+                  <td style={{ fontSize: 13, color: '#64748b', whiteSpace: 'nowrap' }}>
                     {fmtTimestamp(r.createdAt)}
                   </td>
                   <td>

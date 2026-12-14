@@ -73,6 +73,10 @@ const nextConfig: NextConfig = {
     ).replace(/\/$/, '');
     return [
       { source: '/favicon.ico', destination: '/icon-192.png' },
+      // NOTE: /api/admin/* is an explicit allowlist, not a catch-all. Every new
+      // admin API route must get a matching entry below, or it will 404 through
+      // the domain even though the backend route is fine. (Non-admin /api/* uses
+      // :path* wildcards further down, so those do not need per-route entries.)
       { source: '/api/admin-auth/:path*', destination: `${apiBase}/api/admin-auth/:path*` },
       { source: '/api/admin/stats', destination: `${apiBase}/api/admin/stats` },
       { source: '/api/admin/analytics/summary', destination: `${apiBase}/api/admin/analytics/summary` },
@@ -84,7 +88,9 @@ const nextConfig: NextConfig = {
       { source: '/api/admin/notifications/:id/read', destination: `${apiBase}/api/admin/notifications/:id/read` },
       { source: '/api/admin/reports', destination: `${apiBase}/api/admin/reports` },
       { source: '/api/admin/reports/:path*', destination: `${apiBase}/api/admin/reports/:path*` },
+      { source: '/api/admin/placement-reviews', destination: `${apiBase}/api/admin/placement-reviews` },
       { source: '/api/admin/feedback', destination: `${apiBase}/api/admin/feedback` },
+      { source: '/api/admin/feedback/:path*', destination: `${apiBase}/api/admin/feedback/:path*` },
       { source: '/api/admin/support-tickets', destination: `${apiBase}/api/admin/support-tickets` },
       { source: '/api/admin/support-tickets/:path*', destination: `${apiBase}/api/admin/support-tickets/:path*` },
       { source: '/api/admin/verifications', destination: `${apiBase}/api/admin/verifications` },

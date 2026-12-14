@@ -7,7 +7,7 @@ import {
   LOCUM_PHYSICIAN_GUIDE,
   sortResourcesByTitle,
 } from '@/lib/resourceGuides';
-import { SHARED_RESOURCE_DOCUMENTS } from '@/lib/publicResources';
+import { resourceDocumentsFor } from '@/lib/publicResources';
 import { useNextPageClientProps } from '@/lib/use-next-page-client-props';
 import type { LocumProfile } from '@/types';
 
@@ -45,15 +45,7 @@ const NAV = [
   },
 ];
 
-const DOCUMENTS = SHARED_RESOURCE_DOCUMENTS.map((doc) =>
-  doc.title === 'GP Locum Application Form'
-    ? {
-        ...doc,
-        description:
-          'Official application form for the GP Locum Program. Download and complete to apply.',
-      }
-    : doc,
-);
+const DOCUMENTS = resourceDocumentsFor('locum');
 
 type ResourceItem =
   | { kind: 'guide'; id: string; title: string; description: string }

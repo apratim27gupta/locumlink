@@ -30,6 +30,29 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+const ISO_DATE_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+const AUDIT_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  year: 'numeric',
+  month: 'short',
+  day: '2-digit',
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: true,
+  timeZone: 'America/Halifax',
+  timeZoneName: 'short',
+});
+
+/** Render an ISO timestamp as a readable Atlantic date/time, e.g. "Nov 4, 2026, 11:23:56 AM AST". */
+function formatIsoDate(value: string): string | null {
+  if (!ISO_DATE_RE.test(value.trim())) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return AUDIT_DATE_FORMATTER.format(d);
+}
+
 function pluralUsers(count: number): string {
   return count === 1 ? 'user' : 'users';
 }
@@ -92,7 +115,7 @@ function formatValue(value: unknown): string {
   if (value === null || value === undefined || value === '') return 'none';
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
   if (typeof value === 'number') return String(value);
-  if (typeof value === 'string') return humanizeToken(value);
+  if (typeof value === 'string') return formatIsoDate(value) ?? humanizeToken(value);
   if (Array.isArray(value)) {
     return value.map((item) => formatValue(item)).join(', ') || 'none';
   }

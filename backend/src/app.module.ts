@@ -13,6 +13,7 @@ import { LocumModule } from './locum/locum.module.js';
 import { MessageModule } from './message/message.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
 import { PlacementFeedbackModule } from './placement-feedback/placement-feedback.module.js';
+import { ClinicReviewModule } from './clinic-review/clinic-review.module.js';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/guards/roles.guard.js';
 import { backendDevelopmentEnvPaths } from './config/backend-env-files.js';
@@ -54,6 +55,7 @@ import { TurnstileModule } from './common/turnstile/turnstile.module.js';
     MessageModule,
     FeedbackModule,
     PlacementFeedbackModule,
+    ClinicReviewModule,
     NotificationsModule,
     UploadModule,
     GcsModule,

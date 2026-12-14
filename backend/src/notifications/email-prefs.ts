@@ -66,7 +66,8 @@ export function emailPrefKeyForEventType(
     eventType.includes('CONFIRMED') ||
     eventType.includes('OPPORTUNITY') ||
     eventType.includes('JOB_POSTED') ||
-    eventType.includes('PLACEMENT_FEEDBACK')
+    eventType.includes('PLACEMENT_FEEDBACK') ||
+    eventType.includes('CLINIC_REVIEW')
   ) {
     return 'applications';
   }

@@ -52,6 +52,7 @@ import {
   isCpsnsVerificationApproved,
   normalizeCpsns,
   credentialReviewPatchOnProfileSave,
+  decideCredentialAdminNotification,
   didCpsnsDocumentChange,
   didCpsnsNumberChange,
   mergeCredentialReviewPatchForAccountPending,
@@ -452,25 +453,20 @@ export class LocumService {
       return { success: true, profile: this.mapProfileToApi(profile, user) };
     }
     try {
-      if (cpsnsNumberChanged) {
+      const decision = decideCredentialAdminNotification({
+        previousStatus: existing?.cpsnsVerificationStatus,
+        cpsnsNumberChanged,
+        cpsnsDocumentChanged: cpsnsLicenseChanged,
+        profileSubmittedForReview,
+      });
+      if (decision.kind === 'cpsns') {
         await this.adminNotif.notifyCpsnsUpdated({
           doctorName,
-          changeType: 'number',
+          changeType: decision.changeType,
           profileId: profile.id,
           profileType: 'LocumProfile',
         });
-      }
-      if (cpsnsLicenseChanged) {
-        await this.adminNotif.notifyCpsnsUpdated({
-          doctorName,
-          changeType: 'document',
-          profileId: profile.id,
-          profileType: 'LocumProfile',
-        });
-      }
-      const skipGenericCredential =
-        cpsnsNumberChanged || cpsnsLicenseChanged;
-      if (profileSubmittedForReview && !skipGenericCredential) {
+      } else if (decision.kind === 'credential') {
         const credentialType = dto.resumeFileName?.trim()
           ? 'resume documents'
           : 'credentials';
